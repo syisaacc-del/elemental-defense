@@ -16,6 +16,7 @@ export const MELEE_RANGE = 2.85
 export const GRENADE_SPEED = 26
 export const STICKY_SPEED = 22
 export const STICKY_FUSE_MS = 1200
+export const BOUNCE_FUSE_MS = 2400
 export const STICKY_STICK_RADIUS = 1.35
 
 export const KILL_SCORE = 10

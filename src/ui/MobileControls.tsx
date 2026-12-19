@@ -13,6 +13,9 @@ export function MobileControls() {
   const isAiming = useGameStore((state) => state.isAiming)
   const cameraMode = useGameStore((state) => state.cameraMode)
   const mode = useGameStore((state) => state.mode)
+  const loadout = useGameStore((state) => state.loadout)
+  const bounceBomb = useGameStore((state) => state.bounceBomb)
+  const holdingSticky = loadout?.[currentSlot]?.id === 'fire-sticky'
 
   useEffect(() => {
     if (!isTouch) return
@@ -50,6 +53,13 @@ export function MobileControls() {
             label={t('mobile.reload')}
             onPress={() => useGameStore.getState().beginReload(performance.now())}
           />
+          {holdingSticky && (
+            <ActionButton
+              label={bounceBomb ? t('bomb.bounceShort') : t('bomb.stickyShort')}
+              active={bounceBomb}
+              onPress={() => useGameStore.getState().toggleBounceBomb()}
+            />
+          )}
         </div>
         <div className="flex gap-3">
           <ActionButton

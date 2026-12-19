@@ -18,7 +18,7 @@ export type VersusLoadout = [WeaponId, WeaponId]
 // PeerJS 喺同一部機兩個分頁會通，但跨裝置經常卡喺「建立緊連線」。
 const CLOUD_RELAY_URL = 'wss://elemental-defense-relay.chansheungyin102030.workers.dev/versus-ws'
 
-export type VersusPhase = 'off' | 'hosting' | 'joining' | 'playing' | 'ended'
+export type VersusPhase = 'off' | 'hosting' | 'joining' | 'playing' | 'ended' | 'picking'
 export type VersusResult = 'win' | 'lose' | 'left'
 
 type HelloMsg = { t: 'hello'; weapons: VersusLoadout; c?: CharacterId }
@@ -44,8 +44,10 @@ type ShotMsg = {
 type DartMsg = { t: 'dart'; o: [number, number, number]; d: [number, number, number] }
 type HitMsg = { t: 'hit'; d: number; el?: ElementId }
 type DiedMsg = { t: 'died'; round: number }
+type RematchMsg = { t: 'rematch' }
+type ReadyMsg = { t: 'ready'; weapons: VersusLoadout; c?: CharacterId }
 type ByeMsg = { t: 'bye' }
-type VersusMessage = HelloMsg | StateMsg | ShotMsg | DartMsg | HitMsg | DiedMsg | ByeMsg
+type VersusMessage = HelloMsg | StateMsg | ShotMsg | DartMsg | HitMsg | DiedMsg | RematchMsg | ReadyMsg | ByeMsg
 
 export type RemoteShot = {
   o: [number, number, number]
@@ -95,6 +97,10 @@ type VersusStore = {
   invincibleUntil: number
   remoteInvincible: boolean
   myAura: ElementId | null
+  myRematch: boolean
+  remoteRematch: boolean
+  myReady: boolean
+  remoteReady: boolean
   patch: (part: Partial<VersusStore>) => void
 }
 
@@ -117,6 +123,10 @@ export const useVersusStore = create<VersusStore>((set) => ({
   invincibleUntil: 0,
   remoteInvincible: false,
   myAura: null,
+  myRematch: false,
+  remoteRematch: false,
+  myReady: false,
+  remoteReady: false,
   patch: set,
 }))
 
@@ -133,6 +143,8 @@ export interface ConnLike {
 
 let conn: ConnLike | null = null
 let started = false
+let matchRole: 'host' | 'join' = 'host'
+let remoteReadyLoadout: { weapons: VersusLoadout; c: CharacterId } | null = null
 let joinTimer: ReturnType<typeof setTimeout> | null = null
 let lanWs: WebSocket | null = null
 let lanTimer: ReturnType<typeof setTimeout> | null = null
@@ -161,6 +173,7 @@ function mySpawn(): [number, number, number] {
 function startMatch(role: 'host' | 'join') {
   if (started) return
   started = true
+  matchRole = role
   isHostRole = role === 'host'
   remotePlayer.active = true
   pendingRemoteShots.length = 0
@@ -181,8 +194,64 @@ function startMatch(role: 'host' | 'join') {
     invincibleUntil: performance.now() + SPAWN_SHIELD_MS,
     remoteInvincible: false,
     myAura: null,
+    myRematch: false,
+    remoteRematch: false,
+    myReady: false,
+    remoteReady: false,
   })
   playerMotion.pendingSpawn = mySpawn()
+}
+
+function beginRematchPick() {
+  started = false
+  remoteReadyLoadout = null
+  lastRemoteDiedRound = 0
+  pendingRemoteShots.length = 0
+  remotePlayer.active = false
+  useGameStore.getState().resetToLobby()
+  useSkillStore.getState().reset()
+  useVersusStore.getState().patch({
+    phase: 'picking',
+    result: null,
+    myRematch: false,
+    remoteRematch: false,
+    myReady: false,
+    remoteReady: false,
+    myHp: VERSUS_HP,
+    remoteHp: VERSUS_HP,
+    myWins: 0,
+    remoteWins: 0,
+    round: 1,
+    myAura: null,
+  })
+}
+
+function tryStartRematch(role: 'host' | 'join') {
+  const v = useVersusStore.getState()
+  if (v.phase !== 'picking' || !v.myReady || !v.remoteReady || !remoteReadyLoadout) return
+  v.patch({
+    remoteWeapons: remoteReadyLoadout.weapons,
+    remoteWeapon: remoteReadyLoadout.weapons[0],
+    remoteCharacter: remoteReadyLoadout.c,
+  })
+  useSkillStore.getState().patch({ remoteCharacter: remoteReadyLoadout.c })
+  startMatch(role)
+}
+
+export function requestRematch() {
+  const v = useVersusStore.getState()
+  if (v.phase !== 'ended' || v.result === 'left' || v.myRematch) return
+  v.patch({ myRematch: true })
+  send({ t: 'rematch' })
+  if (v.remoteRematch) beginRematchPick()
+}
+
+export function confirmRematchLoadout(weapons: VersusLoadout, character: CharacterId) {
+  const v = useVersusStore.getState()
+  if (v.phase !== 'picking' || v.myReady) return
+  v.patch({ myWeapons: weapons, myCharacter: character, myReady: true })
+  send({ t: 'ready', weapons, c: character })
+  tryStartRematch(matchRole)
 }
 
 function endMatch(result: VersusResult) {
@@ -196,6 +265,9 @@ function onPeerGone() {
   const v = useVersusStore.getState()
   if (v.phase === 'playing') {
     endMatch('left')
+  } else if (v.phase === 'ended' || v.phase === 'picking') {
+    v.patch({ phase: 'ended', result: 'left', myRematch: false, remoteRematch: false })
+    if (v.phase === 'picking') useGameStore.getState().resetToLobby()
   } else if (v.phase === 'hosting' || v.phase === 'joining') {
     v.patch({ phase: 'off', error: '對方斷線咗' })
   }
@@ -280,6 +352,20 @@ function onMessage(msg: VersusMessage, role: 'host' | 'join') {
       })
       useSkillStore.getState().patch({ remoteCharacter: msg.c ?? 'scout' })
       startMatch(role)
+      break
+    case 'rematch':
+      v.patch({ remoteRematch: true })
+      if (useVersusStore.getState().myRematch) beginRematchPick()
+      break
+    case 'ready':
+      remoteReadyLoadout = { weapons: msg.weapons, c: msg.c ?? 'scout' }
+      v.patch({
+        remoteReady: true,
+        remoteWeapons: msg.weapons,
+        remoteWeapon: msg.weapons[0],
+        remoteCharacter: msg.c ?? 'scout',
+      })
+      tryStartRematch(role)
       break
     case 's': {
       remotePlayer.x = msg.p[0]
@@ -368,6 +454,7 @@ function cleanupPeer() {
     conn = null
   }
   started = false
+  remoteReadyLoadout = null
   isHostRole = false
   remotePlayer.active = false
   remotePlayer.hidden = false
@@ -549,6 +636,10 @@ export function leaveVersus() {
     result: null,
     invincibleUntil: 0,
     remoteInvincible: false,
+    myRematch: false,
+    remoteRematch: false,
+    myReady: false,
+    remoteReady: false,
   })
   if (useGameStore.getState().mode === 'versus') {
     useGameStore.getState().resetToLobby()

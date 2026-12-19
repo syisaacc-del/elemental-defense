@@ -24,6 +24,7 @@ import {
   PLAYER_EYE_OFFSET,
   SHOT_RANGE,
   SNIPER_ADS_FOV,
+  BOUNCE_FUSE_MS,
   STICKY_FUSE_MS,
   STICKY_SPEED,
   STICKY_STICK_RADIUS,
@@ -45,6 +46,7 @@ type Grenade = {
   radius: number
   element: ElementId
   sticky?: boolean
+  bounce?: boolean
 }
 
 type Burst = {
@@ -192,7 +194,7 @@ function StickyBody({
       const t = rb.translation()
       lastPos.current = [t.x, t.y, t.z]
 
-      if (isVersus() && remotePlayer.active) {
+      if (!grenade.bounce && isVersus() && remotePlayer.active) {
         const dx = remotePlayer.x - t.x
         const dy = remotePlayer.y - t.y
         const dz = remotePlayer.z - t.z
@@ -203,10 +205,28 @@ function StickyBody({
         }
       }
 
-      const near = findEnemyNear(t.x, t.y, t.z, STICKY_STICK_RADIUS)
-      if (near) {
-        enemyId.current = near.id
-        beginStick()
+      if (!grenade.bounce) {
+        const near = findEnemyNear(t.x, t.y, t.z, STICKY_STICK_RADIUS)
+        if (near) {
+          enemyId.current = near.id
+          beginStick()
+          return
+        }
+      }
+
+      if (grenade.bounce) {
+        if (isVersus() && remotePlayer.active) {
+          const dx = remotePlayer.x - t.x
+          const dy = remotePlayer.y - t.y
+          const dz = remotePlayer.z - t.z
+          if (dx * dx + dy * dy + dz * dz <= (STICKY_STICK_RADIUS + 0.35) ** 2) {
+            detonate([t.x, t.y, t.z])
+            return
+          }
+        }
+        if (performance.now() - born.current >= BOUNCE_FUSE_MS) {
+          detonate([t.x, t.y, t.z])
+        }
         return
       }
 
@@ -272,17 +292,20 @@ function StickyBody({
       colliders={false}
       position={grenade.origin}
       linearVelocity={grenade.velocity}
-      gravityScale={0.85}
+      gravityScale={grenade.bounce ? 1 : 0.85}
       ccd
       collisionGroups={projectileGroup}
+      restitution={grenade.bounce ? 0.92 : 0.18}
+      friction={grenade.bounce ? 0.15 : 0.85}
       onCollisionEnter={() => {
         if (done.current || stuckRef.current || performance.now() - born.current < 70) return
+        if (grenade.bounce) return
         const t = body.current?.translation()
         worldPos.current = t ? [t.x, t.y, t.z] : [...grenade.origin]
         beginStick()
       }}
     >
-      <BallCollider args={[0.11]} />
+      <BallCollider args={[0.11]} restitution={grenade.bounce ? 0.92 : 0.18} friction={grenade.bounce ? 0.15 : 0.85} />
       <StickyBombMesh color={grenade.color} stuck={false} />
     </RigidBody>
   )
@@ -403,6 +426,7 @@ export function CombatSystem({ playerBody }: { playerBody: RefObject<RapierRigid
           radius: shot.aoeRadius,
           element: shot.element,
           sticky: shot.kind === 'sticky',
+          bounce: shot.kind === 'sticky' && store.bounceBomb,
         },
       ])
       return

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MATCH_SECONDS, WEAPON_LIST, getWeapon } from '../data/weapons.ts'
 import { playTheme } from '../game/themeMusic.ts'
 import { formatTime } from '../game/formatTime.ts'
@@ -6,6 +6,7 @@ import { useIsTouch } from '../game/useIsTouch.ts'
 import { localizedWeapon, useT } from '../i18n/index.ts'
 import { formatKey, useSettingsStore } from '../store/settingsStore.ts'
 import { useGameStore } from '../store/gameStore.ts'
+import { useVersusStore } from '../game/net/peer.ts'
 import type { WeaponDef } from '../types/game.ts'
 import { CodexPanel } from './CodexPanel.tsx'
 import { MultiplayerMenu } from './MultiplayerMenu.tsx'
@@ -14,9 +15,17 @@ type MenuView = 'title' | 'prepare'
 
 export function Lobby() {
   const phase = useGameStore((state) => state.phase)
+  const versusPhase = useVersusStore((state) => state.phase)
   const [view, setView] = useState<MenuView>('title')
   const [showCodex, setShowCodex] = useState(false)
   const [showMultiplayer, setShowMultiplayer] = useState(false)
+
+  useEffect(() => {
+    if (versusPhase === 'picking') {
+      setView('prepare')
+      setShowMultiplayer(true)
+    }
+  }, [versusPhase])
 
   if (phase !== 'lobby') return null
 
@@ -41,7 +50,14 @@ export function Lobby() {
       )}
 
       {showCodex && <CodexPanel onClose={() => setShowCodex(false)} />}
-      {showMultiplayer && <MultiplayerMenu onClose={() => setShowMultiplayer(false)} />}
+      {showMultiplayer && (
+        <MultiplayerMenu
+          onClose={() => {
+            if (useVersusStore.getState().phase === 'picking') return
+            setShowMultiplayer(false)
+          }}
+        />
+      )}
     </div>
   )
 }

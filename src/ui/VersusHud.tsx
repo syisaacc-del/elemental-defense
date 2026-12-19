@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { BLINK_CHARGES, getCharacter } from '../data/characters.ts'
 import { ELEMENT_COLORS } from '../data/elements.ts'
 import { getWeapon } from '../data/weapons.ts'
-import { leaveVersus, useVersusStore, VERSUS_HP, VERSUS_WINS_NEEDED } from '../game/net/peer.ts'
+import { leaveVersus, requestRematch, useVersusStore, VERSUS_HP, VERSUS_WINS_NEEDED } from '../game/net/peer.ts'
 import { useIsTouch } from '../game/useIsTouch.ts'
 import { localizedWeapon, useT } from '../i18n/index.ts'
 import { formatKey, useSettingsStore } from '../store/settingsStore.ts'
@@ -88,6 +88,9 @@ export function VersusHud() {
   const droneUntil = useSkillStore((state) => state.droneUntil)
   const stimUntil = useSkillStore((state) => state.stimUntil)
   const stealthUntil = useSkillStore((state) => state.stealthUntil)
+  const myRematch = useVersusStore((state) => state.myRematch)
+  const remoteRematch = useVersusStore((state) => state.remoteRematch)
+  const bounceBomb = useGameStore((state) => state.bounceBomb)
   const [now, setNow] = useState(() => performance.now())
 
   useEffect(() => {
@@ -221,6 +224,11 @@ export function VersusHud() {
                     ? t('versus.melee')
                     : t('versus.mag', { a: item.ammoInMag, b: itemWeapon.magazineSize })}
                 </div>
+                {item.id === 'fire-sticky' && active && (
+                  <div className="mt-1 text-[10px] font-bold text-amber-200">
+                    {bounceBomb ? t('bomb.bounce') : t('bomb.sticky')} · L
+                  </div>
+                )}
               </div>
             )
           })}
@@ -234,10 +242,26 @@ export function VersusHud() {
               {result === 'win' ? t('versus.win') : result === 'lose' ? t('versus.lose') : t('versus.left')}
             </p>
             <p className="mt-3 text-lg text-white/70">{t('versus.score', { a: myWins, b: remoteWins })}</p>
+            {result !== 'left' && (
+              <button
+                type="button"
+                onClick={() => requestRematch()}
+                disabled={myRematch}
+                className="mt-6 w-full rounded-full bg-emerald-400 px-8 py-3 text-base font-bold text-slate-950 transition hover:bg-emerald-300 disabled:opacity-60"
+              >
+                {myRematch ? t('versus.rematchWait') : t('versus.rematch')}
+              </button>
+            )}
+            {result !== 'left' && remoteRematch && !myRematch && (
+              <p className="mt-2 text-sm text-emerald-200">{t('versus.rematchFoe')}</p>
+            )}
+            {result !== 'left' && myRematch && !remoteRematch && (
+              <p className="mt-2 text-sm text-white/60">{t('versus.rematchWait')}</p>
+            )}
             <button
               type="button"
               onClick={() => leaveVersus()}
-              className="mt-6 rounded-full bg-cyan-400 px-8 py-3 text-base font-bold text-slate-950 transition hover:bg-cyan-300"
+              className="mt-3 rounded-full bg-cyan-400 px-8 py-3 text-base font-bold text-slate-950 transition hover:bg-cyan-300"
             >
               {t('versus.lobby')}
             </button>

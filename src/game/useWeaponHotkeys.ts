@@ -6,7 +6,8 @@ export function useWeaponHotkeys() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (useSettingsStore.getState().settingsOpen) return
-      const { phase, switchSlot, cycleWeapon, beginReload, toggleCameraMode } = useGameStore.getState()
+      const { phase, switchSlot, cycleWeapon, beginReload, toggleCameraMode, toggleBounceBomb } =
+        useGameStore.getState()
       if (phase !== 'playing') return
       if (event.repeat) return
 
@@ -16,6 +17,7 @@ export function useWeaponHotkeys() {
       if (event.code === keys.cycle) cycleWeapon()
       if (event.code === keys.reload) beginReload(performance.now())
       if (event.code === keys.camera) toggleCameraMode()
+      if (event.code === 'KeyL') toggleBounceBomb()
     }
 
     const onWheel = () => {

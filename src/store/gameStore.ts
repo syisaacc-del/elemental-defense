@@ -28,7 +28,9 @@ type GameStore = {
   isAiming: boolean
   cameraMode: 'fps' | 'tps'
   weaponReadyAt: number
+  bounceBomb: boolean
   toggleWeapon: (id: WeaponId) => void
+  toggleBounceBomb: () => void
   startGame: () => boolean
   startVersus: (first: WeaponId, second: WeaponId) => void
   switchSlot: (slot: 0 | 1) => void
@@ -85,6 +87,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
   isAiming: false,
   cameraMode: 'fps',
   weaponReadyAt: 0,
+  bounceBomb: false,
+
+  toggleBounceBomb: () => {
+    const { phase, loadout, currentSlot } = get()
+    if (phase !== 'playing' || !loadout) return
+    if (loadout[currentSlot].id !== 'fire-sticky') return
+    set({ bounceBomb: !get().bounceBomb })
+  },
 
   toggleWeapon: (id) => {
     const { phase, selectedWeaponIds } = get()
@@ -119,6 +129,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       isAiming: false,
       cameraMode: 'fps',
       weaponReadyAt: 0,
+      bounceBomb: false,
       kills: 0,
       leaks: 0,
       endReason: null,
@@ -140,6 +151,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       isAiming: false,
       cameraMode: 'fps',
       weaponReadyAt: 0,
+      bounceBomb: false,
       kills: 0,
       leaks: 0,
       endReason: null,
@@ -317,6 +329,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       isAiming: false,
       cameraMode: 'fps',
       weaponReadyAt: 0,
+      bounceBomb: false,
       kills: 0,
       leaks: 0,
       endReason: null,

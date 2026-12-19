@@ -25,6 +25,7 @@ export function Hud() {
   const leaks = useGameStore((state) => state.leaks)
   const isTouch = useIsTouch()
   const keys = useSettingsStore((state) => state.keys)
+  const bounceBomb = useGameStore((state) => state.bounceBomb)
 
   if (phase !== 'playing' || !loadout) return null
   if (mode === 'versus') return null
@@ -85,6 +86,11 @@ export function Hud() {
               <div className="mt-1 text-sm text-white/70">
                 {t('hud.mag')} {item.ammoInMag} / {itemWeapon.magazineSize}
               </div>
+              {item.id === 'fire-sticky' && active && (
+                <div className="mt-1 text-[11px] font-bold text-amber-200">
+                  {bounceBomb ? t('bomb.bounce') : t('bomb.sticky')} · L
+                </div>
+              )}
             </div>
           )
         })}

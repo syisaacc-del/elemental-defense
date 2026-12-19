@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CHARACTER_LIST, type CharacterId } from '../data/characters.ts'
 import { WEAPON_LIST } from '../data/weapons.ts'
 import {
+  confirmRematchLoadout,
   hostVersus,
   hostVersusLan,
   joinVersus,
@@ -15,7 +16,7 @@ import { useSettingsStore } from '../store/settingsStore.ts'
 import { useSkillStore } from '../store/skillStore.ts'
 import type { WeaponId } from '../types/game.ts'
 
-const APP_VERSION = '2026-12-19 a'
+const APP_VERSION = '2026-12-19 b'
 
 export function MultiplayerMenu({ onClose }: { onClose: () => void }) {
   const t = useT()
@@ -40,7 +41,10 @@ export function MultiplayerMenu({ onClose }: { onClose: () => void }) {
       .catch(() => {})
   }, [])
 
-  const busy = phase === 'hosting' || phase === 'joining'
+  const rematchPick = phase === 'picking'
+  const myReady = useVersusStore((state) => state.myReady)
+  const remoteReady = useVersusStore((state) => state.remoteReady)
+  const busy = phase === 'hosting' || phase === 'joining' || myReady
   const canFight = Boolean(character) && selected.length === 2
   const loadout = (canFight ? [selected[0], selected[1]] : null) as VersusLoadout | null
 
@@ -61,7 +65,7 @@ export function MultiplayerMenu({ onClose }: { onClose: () => void }) {
   }
 
   const close = () => {
-    if (busy) leaveVersus()
+    if (phase !== 'off') leaveVersus()
     onClose()
   }
 
@@ -166,6 +170,28 @@ export function MultiplayerMenu({ onClose }: { onClose: () => void }) {
             >
               {t('mp.nextWeapons')}
             </button>
+          ) : rematchPick ? (
+            <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => setPickingWeapons(false)}
+                disabled={busy}
+                className="self-start rounded-full border border-white/15 px-4 py-1.5 text-xs text-white/70 hover:bg-white/10"
+              >
+                ← {t('mp.backRole')}
+              </button>
+              <button
+                type="button"
+                onClick={() => character && loadout && confirmRematchLoadout(loadout, character)}
+                disabled={busy || !canFight}
+                className="w-full rounded-full bg-emerald-400 px-6 py-3 text-base font-bold text-slate-950 transition hover:bg-emerald-300 disabled:opacity-50"
+              >
+                {myReady ? t('mp.rematchWait') : t('mp.rematchReady')}
+              </button>
+              {myReady && !remoteReady && (
+                <p className="text-center text-xs text-white/60">{t('mp.rematchWait')}</p>
+              )}
+            </div>
           ) : phase === 'hosting' ? (
             <div className="rounded-2xl border border-cyan-300/40 bg-cyan-400/10 p-4 text-center">
               <div className="text-xs text-white/55">{t('mp.hostCode')}</div>
