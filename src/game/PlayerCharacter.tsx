@@ -264,6 +264,7 @@ function FbxCharacter({
     mixerData.mixer.update(delta)
 
     if (remote) {
+      root.current.visible = visible && !remotePlayer.hidden
       if (remoteRecoil.pulse > 0.5) {
         recoil.current = 0.55
         remoteRecoil.pulse = 0
@@ -277,7 +278,7 @@ function FbxCharacter({
     recoil.current += (0 - recoil.current) * Math.min(1, delta * 9)
 
     const reloadT = !remote && current?.isReloading
-      ? 1 - Math.max(0, current.reloadEndsAt - performance.now()) / (getWeapon(current.id).reloadTime * 1000)
+      ? 1 - Math.max(0, current.reloadEndsAt - performance.now()) / (current.reloadMs || getWeapon(current.id).reloadTime * 1000)
       : 0
     aimBlend.current += ((isAiming && !remote ? 1 : 0) - aimBlend.current) * Math.min(1, delta * 8)
     jumpBlend.current += ((airborne ? 1 : 0) - jumpBlend.current) * Math.min(1, delta * 10)

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BLINK_CHARGES, getCharacter } from '../data/characters.ts'
 import { ELEMENT_COLORS } from '../data/elements.ts'
 import { getWeapon } from '../data/weapons.ts'
 import { leaveVersus, useVersusStore, VERSUS_HP, VERSUS_WINS_NEEDED } from '../game/net/peer.ts'
@@ -6,7 +7,9 @@ import { useIsTouch } from '../game/useIsTouch.ts'
 import { localizedWeapon, useT } from '../i18n/index.ts'
 import { formatKey, useSettingsStore } from '../store/settingsStore.ts'
 import { useGameStore } from '../store/gameStore.ts'
+import { useSkillStore } from '../store/skillStore.ts'
 import { Crosshair, ReloadHint } from './Hud.tsx'
+import { VersusMinimap } from './VersusMinimap.tsx'
 
 function HpBar({ label, hp, color }: { label: string; hp: number; color: string }) {
   const pct = Math.max(0, Math.min(1, hp / VERSUS_HP))
@@ -22,6 +25,31 @@ function HpBar({ label, hp, color }: { label: string; hp: number; color: string 
           style={{ width: `${pct * 100}%`, background: color }}
         />
       </div>
+    </div>
+  )
+}
+
+function SkillChip({
+  keyName,
+  name,
+  ready,
+  extra,
+}: {
+  keyName: string
+  name: string
+  ready: boolean
+  extra: string
+}) {
+  return (
+    <div
+      className={`min-w-36 rounded-2xl border px-3 py-2 ${
+        ready ? 'border-amber-200/40 bg-black/55' : 'border-white/10 bg-black/40'
+      }`}
+    >
+      <div className="text-[10px] text-white/50">
+        {keyName} · {extra}
+      </div>
+      <div className={`text-sm font-bold ${ready ? 'text-amber-100' : 'text-white/55'}`}>{name}</div>
     </div>
   )
 }
@@ -53,6 +81,13 @@ export function VersusHud() {
   const currentSlot = useGameStore((state) => state.currentSlot)
   const isTouch = useIsTouch()
   const keys = useSettingsStore((state) => state.keys)
+  const character = useSkillStore((state) => state.character)
+  const eReadyAt = useSkillStore((state) => state.eReadyAt)
+  const fReadyAt = useSkillStore((state) => state.fReadyAt)
+  const blinkCharges = useSkillStore((state) => state.blinkCharges)
+  const droneUntil = useSkillStore((state) => state.droneUntil)
+  const stimUntil = useSkillStore((state) => state.stimUntil)
+  const stealthUntil = useSkillStore((state) => state.stealthUntil)
   const [now, setNow] = useState(() => performance.now())
 
   useEffect(() => {
@@ -64,6 +99,10 @@ export function VersusHud() {
 
   const shieldLeft = Math.max(0, (invincibleUntil - now) / 1000)
   const ended = versusPhase === 'ended'
+  const charDef = getCharacter(character)
+  const droneOn = now < droneUntil
+  const stimOn = now < stimUntil
+  const stealthOn = now < stealthUntil
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
@@ -120,7 +159,46 @@ export function VersusHud() {
             {t('versus.aura', { el: t(`el.${myAura}`) })}
           </div>
         )}
+        {stealthOn && (
+          <div className="rounded-full border border-violet-300/50 bg-violet-400/20 px-4 py-1 text-sm font-bold text-violet-100">
+            {t('skill.stealth.on', { sec: ((stealthUntil - now) / 1000).toFixed(1) })}
+          </div>
+        )}
+        {stimOn && (
+          <div className="rounded-full border border-emerald-300/50 bg-emerald-400/20 px-4 py-1 text-sm font-bold text-emerald-100">
+            {t('skill.stim.on', { sec: ((stimUntil - now) / 1000).toFixed(1) })}
+          </div>
+        )}
       </div>
+
+      {droneOn && !ended && <VersusMinimap />}
+
+      {!ended && (
+        <div className="absolute bottom-52 left-3 flex flex-col gap-2 md:bottom-8 md:left-5">
+          <SkillChip
+            keyName="E"
+            name={t(`skill.${charDef.skillE}`)}
+            ready={character === 'assault' ? blinkCharges > 0 : now >= eReadyAt}
+            extra={
+              character === 'assault'
+                ? blinkCharges > 0
+                  ? t('skill.charges', { n: blinkCharges, max: BLINK_CHARGES })
+                  : now < eReadyAt
+                    ? `${((eReadyAt - now) / 1000).toFixed(0)}s`
+                    : t('skill.ready')
+                : now < eReadyAt
+                  ? `${((eReadyAt - now) / 1000).toFixed(0)}s`
+                  : t('skill.ready')
+            }
+          />
+          <SkillChip
+            keyName="F"
+            name={t(`skill.${charDef.skillF}`)}
+            ready={now >= fReadyAt}
+            extra={now < fReadyAt ? `${((fReadyAt - now) / 1000).toFixed(0)}s` : t('skill.ready')}
+          />
+        </div>
+      )}
 
       {loadout && !ended && (
         <div className="absolute bottom-36 left-1/2 flex -translate-x-1/2 gap-2 md:bottom-8">

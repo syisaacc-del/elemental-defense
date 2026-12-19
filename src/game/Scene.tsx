@@ -2,6 +2,7 @@ import { Sky } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import { useGameStore } from '../store/gameStore.ts'
 import { FloatingCombatLayer } from './combat/FloatingCombat.tsx'
+import { LocalDrone, RemoteDrone } from './DroneMesh.tsx'
 import { Lighting } from './Lighting.tsx'
 import { LobbyCamera } from './LobbyCamera.tsx'
 import { Player } from './Player.tsx'
@@ -47,6 +48,8 @@ export function Scene() {
           <>
             <VersusManager />
             <RemoteAvatar />
+            <LocalDrone />
+            <RemoteDrone />
           </>
         )}
       </Physics>

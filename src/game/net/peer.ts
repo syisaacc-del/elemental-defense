@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { AURA_MS, resolveReaction } from '../../data/elements.ts'
 import { VERSUS_HP } from '../../data/weapons.ts'
+import type { CharacterId } from '../../data/characters.ts'
 import { useGameStore } from '../../store/gameStore.ts'
+import { droneActive, stealthActive, useSkillStore } from '../../store/skillStore.ts'
 import type { ElementId, WeaponId, WeaponKind } from '../../types/game.ts'
 import { VERSUS_HOST_SPAWN, VERSUS_JOIN_SPAWN } from '../map/versusLayout.ts'
 import { playerMotion } from '../playerMotion.ts'
@@ -19,7 +21,7 @@ const CLOUD_RELAY_URL = 'wss://elemental-defense-relay.chansheungyin102030.worke
 export type VersusPhase = 'off' | 'hosting' | 'joining' | 'playing' | 'ended'
 export type VersusResult = 'win' | 'lose' | 'left'
 
-type HelloMsg = { t: 'hello'; weapons: VersusLoadout }
+type HelloMsg = { t: 'hello'; weapons: VersusLoadout; c?: CharacterId }
 type StateMsg = {
   t: 's'
   p: [number, number, number]
@@ -29,6 +31,8 @@ type StateMsg = {
   hp: number
   inv: boolean
   w: WeaponId
+  hide?: boolean
+  drone?: boolean
 }
 type ShotMsg = {
   t: 'shot'
@@ -37,10 +41,11 @@ type ShotMsg = {
   el: ElementId
   k: WeaponKind
 }
-type HitMsg = { t: 'hit'; d: number; el: ElementId }
+type DartMsg = { t: 'dart'; o: [number, number, number]; d: [number, number, number] }
+type HitMsg = { t: 'hit'; d: number; el?: ElementId }
 type DiedMsg = { t: 'died'; round: number }
 type ByeMsg = { t: 'bye' }
-type VersusMessage = HelloMsg | StateMsg | ShotMsg | HitMsg | DiedMsg | ByeMsg
+type VersusMessage = HelloMsg | StateMsg | ShotMsg | DartMsg | HitMsg | DiedMsg | ByeMsg
 
 export type RemoteShot = {
   o: [number, number, number]
@@ -60,6 +65,8 @@ export const remotePlayer = {
   speed: 0,
   airborne: false,
   invincible: false,
+  hidden: false,
+  drone: false,
   lastAt: 0,
 }
 
@@ -75,7 +82,9 @@ type VersusStore = {
   error: string
   step: string
   myWeapons: VersusLoadout
+  myCharacter: CharacterId
   remoteWeapons: VersusLoadout
+  remoteCharacter: CharacterId
   remoteWeapon: WeaponId
   myHp: number
   remoteHp: number
@@ -95,7 +104,9 @@ export const useVersusStore = create<VersusStore>((set) => ({
   error: '',
   step: '',
   myWeapons: ['water-rifle', 'thunder-rifle'],
+  myCharacter: 'scout',
   remoteWeapons: ['water-rifle', 'thunder-rifle'],
+  remoteCharacter: 'scout',
   remoteWeapon: 'water-rifle',
   myHp: VERSUS_HP,
   remoteHp: VERSUS_HP,
@@ -157,6 +168,7 @@ function startMatch(role: 'host' | 'join') {
   useGameStore.getState().startVersus(weapons[0], weapons[1])
   myAuraElement = null
   myAuraUntil = 0
+  useSkillStore.getState().reset(useVersusStore.getState().myCharacter)
   useVersusStore.getState().patch({
     phase: 'playing',
     step: '',
@@ -189,23 +201,25 @@ function onPeerGone() {
   }
 }
 
-function applyHit(damage: number, element: ElementId) {
+function applyHit(damage: number, element?: ElementId) {
   const v = useVersusStore.getState()
   if (v.phase !== 'playing') return
   const now = performance.now()
   if (now < v.invincibleUntil) return
 
-  if (myAuraUntil < now) myAuraElement = null
-  const attached = myAuraElement
-  const reaction = attached && attached !== element ? resolveReaction(attached, element) : null
   let dealt = damage
-  if (reaction) {
-    dealt = Math.round(damage * reaction.multiplier)
-    myAuraElement = null
-    myAuraUntil = 0
-  } else {
-    myAuraElement = element
-    myAuraUntil = now + AURA_MS
+  if (element) {
+    if (myAuraUntil < now) myAuraElement = null
+    const attached = myAuraElement
+    const reaction = attached && attached !== element ? resolveReaction(attached, element) : null
+    if (reaction) {
+      dealt = Math.round(damage * reaction.multiplier)
+      myAuraElement = null
+      myAuraUntil = 0
+    } else {
+      myAuraElement = element
+      myAuraUntil = now + AURA_MS
+    }
   }
 
   const hp = Math.max(0, v.myHp - dealt)
@@ -232,6 +246,7 @@ function applyHit(damage: number, element: ElementId) {
     myAura: null,
   })
   playerMotion.pendingSpawn = mySpawn()
+  useSkillStore.getState().reset()
 }
 
 let lastRemoteDiedRound = 0
@@ -251,6 +266,7 @@ function onRemoteDied(round: number) {
   myAuraElement = null
   myAuraUntil = 0
   v.patch({ myWins, round: v.round + 1, myHp: VERSUS_HP, remoteHp: VERSUS_HP, myAura: null })
+  useSkillStore.getState().reset()
 }
 
 function onMessage(msg: VersusMessage, role: 'host' | 'join') {
@@ -260,7 +276,9 @@ function onMessage(msg: VersusMessage, role: 'host' | 'join') {
       v.patch({
         remoteWeapons: msg.weapons,
         remoteWeapon: msg.weapons[0],
+        remoteCharacter: msg.c ?? 'scout',
       })
+      useSkillStore.getState().patch({ remoteCharacter: msg.c ?? 'scout' })
       startMatch(role)
       break
     case 's': {
@@ -271,6 +289,8 @@ function onMessage(msg: VersusMessage, role: 'host' | 'join') {
       remotePlayer.speed = msg.sp
       remotePlayer.airborne = msg.air
       remotePlayer.invincible = msg.inv
+      remotePlayer.hidden = Boolean(msg.hide)
+      remotePlayer.drone = Boolean(msg.drone)
       remotePlayer.lastAt = performance.now()
       const part: Partial<VersusStore> = {}
       if (msg.hp !== v.remoteHp) part.remoteHp = msg.hp
@@ -282,6 +302,9 @@ function onMessage(msg: VersusMessage, role: 'host' | 'join') {
     case 'shot':
       pendingRemoteShots.push({ o: msg.o, d: msg.d, el: msg.el, k: msg.k })
       remoteRecoil.pulse = 1
+      break
+    case 'dart':
+      pendingRemoteShots.push({ o: msg.o, d: msg.d, el: 'thunder', k: 'sniper' })
       break
     case 'hit':
       applyHit(msg.d, msg.el)
@@ -302,7 +325,11 @@ function wireConnection(c: ConnLike, role: 'host' | 'join') {
       clearTimeout(joinTimer)
       joinTimer = null
     }
-    send({ t: 'hello', weapons: useVersusStore.getState().myWeapons })
+    send({
+      t: 'hello',
+      weapons: useVersusStore.getState().myWeapons,
+      c: useVersusStore.getState().myCharacter,
+    })
   })
   c.on('data', (data) => onMessage(data as VersusMessage, role))
   c.on('close', () => {
@@ -343,8 +370,11 @@ function cleanupPeer() {
   started = false
   isHostRole = false
   remotePlayer.active = false
+  remotePlayer.hidden = false
+  remotePlayer.drone = false
   pendingRemoteShots.length = 0
   remoteRecoil.pulse = 0
+  useSkillStore.getState().reset()
 }
 
 // ---------- Shared relay helpers (Cloudflare internet + LAN wifi) ----------
@@ -539,7 +569,14 @@ export function versusSendState() {
     hp: v.myHp,
     inv: performance.now() < v.invincibleUntil,
     w: current?.id ?? v.myWeapons[0],
+    hide: stealthActive(),
+    drone: droneActive(),
   })
+}
+
+export function versusSendDart(origin: [number, number, number], dir: [number, number, number]) {
+  if (useVersusStore.getState().phase !== 'playing') return
+  send({ t: 'dart', o: origin, d: dir })
 }
 
 export function versusSendShot(
@@ -552,7 +589,7 @@ export function versusSendShot(
   send({ t: 'shot', o: origin, d: dir, el, k: kind })
 }
 
-export function versusSendHit(damage: number, element: ElementId) {
+export function versusSendHit(damage: number, element?: ElementId) {
   if (useVersusStore.getState().phase !== 'playing') return
   send({ t: 'hit', d: damage, el: element })
 }

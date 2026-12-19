@@ -5,6 +5,7 @@ import { ELEMENT_COLORS } from '../data/elements.ts'
 import { useGameStore } from '../store/gameStore.ts'
 import { playShotSound } from './combatAudio.ts'
 import { pendingRemoteShots, versusSendState } from './net/peer.ts'
+import { pendingSkillFx, tickSkills } from './skills.ts'
 
 type Tracer = {
   id: number
@@ -22,6 +23,23 @@ export function VersusManager() {
 
   useFrame((_, delta) => {
     if (useGameStore.getState().mode !== 'versus') return
+
+    tickSkills()
+
+    while (pendingSkillFx.length > 0) {
+      const fx = pendingSkillFx.shift()
+      if (!fx) break
+      const id = nextTracerId++
+      const end: [number, number, number] = [
+        fx.o[0] + fx.d[0] * TRACER_LENGTH,
+        fx.o[1] + fx.d[1] * TRACER_LENGTH,
+        fx.o[2] + fx.d[2] * TRACER_LENGTH,
+      ]
+      setTracers((list) => [...list, { id, start: fx.o, end, color: fx.color }])
+      window.setTimeout(() => {
+        setTracers((list) => list.filter((item) => item.id !== id))
+      }, 90)
+    }
 
     while (pendingRemoteShots.length > 0) {
       const shot = pendingRemoteShots.shift()

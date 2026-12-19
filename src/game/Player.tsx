@@ -20,6 +20,8 @@ import { PLAYER_START } from './map/layout.ts'
 import { PlayerAvatar } from './PlayerCharacter.tsx'
 import { playerMotion } from './playerMotion.ts'
 import { ViewWeapon } from './ViewWeapon.tsx'
+import { STIM_MUL } from '../data/characters.ts'
+import { stimActive } from '../store/skillStore.ts'
 
 export function Player() {
   const body = useRef<RapierRigidBody>(null)
@@ -67,6 +69,12 @@ export function Player() {
     const paused = settingsOpen
 
     camera.getWorldDirection(worldForward)
+    playerMotion.ox = camera.position.x
+    playerMotion.oy = camera.position.y
+    playerMotion.oz = camera.position.z
+    playerMotion.dx = worldForward.x
+    playerMotion.dy = worldForward.y
+    playerMotion.dz = worldForward.z
     worldForward.y = 0
     if (worldForward.lengthSq() < 0.0001) {
       worldForward.set(0, 0, -1).applyQuaternion(camera.quaternion)
@@ -88,8 +96,22 @@ export function Player() {
       }
     }
     const walking = Boolean(walk) || (stick > 0.18 && stick < 0.62)
+    const speedMul = stimActive() ? STIM_MUL : 1
     if (wish.lengthSq() > 0) {
-      wish.normalize().multiplyScalar(walking ? PLAYER_WALK_SPEED : PLAYER_SPEED)
+      wish.normalize().multiplyScalar((walking ? PLAYER_WALK_SPEED : PLAYER_SPEED) * speedMul)
+    }
+
+    if (playerMotion.pendingBlink > 0) {
+      const dist = playerMotion.pendingBlink
+      playerMotion.pendingBlink = 0
+      const from = { x: position.x, y: position.y + 0.4, z: position.z }
+      const blinkRay = new rapier.Ray(from, { x: worldForward.x, y: 0, z: worldForward.z })
+      const blinkHit = world.castRay(blinkRay, dist, true, undefined, undefined, undefined, body.current)
+      const travel = blinkHit ? Math.max(0.4, blinkHit.timeOfImpact - 0.55) : dist
+      body.current.setTranslation(
+        { x: position.x + worldForward.x * travel, y: position.y, z: position.z + worldForward.z * travel },
+        true,
+      )
     }
 
     body.current.setLinvel({ x: wish.x, y: paused ? 0 : velocity.y, z: wish.z }, true)

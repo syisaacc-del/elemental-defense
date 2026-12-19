@@ -38,6 +38,7 @@ export type LoadoutWeapon = {
   isReloading: boolean
   lastShotAt: number
   reloadEndsAt: number
+  reloadMs: number
 }
 
 export type FireResult = {

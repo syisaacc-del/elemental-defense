@@ -13,6 +13,8 @@ import type { ElementId, FireResult } from '../types/game.ts'
 import { damageEnemiesAt, enemyStillAlive, findEnemyNear, getEnemy } from './enemies/registry.ts'
 import { playShotSound } from './combatAudio.ts'
 import { isVersus, remotePlayer, remoteRayHit, versusSendHit, versusSendShot } from './net/peer.ts'
+import { STIM_MUL } from '../data/characters.ts'
+import { stimActive } from '../store/skillStore.ts'
 import { detectTouch, touchInput } from './touchInput.ts'
 import {
   ENEMY_HIT_RADIUS,
@@ -488,7 +490,7 @@ export function CombatSystem({ playerBody }: { playerBody: RefObject<RapierRigid
     }
 
     fireAcc.current += delta
-    const interval = 1 / weapon.fireRate
+    const interval = 1 / (weapon.fireRate * (stimActive() ? STIM_MUL : 1))
     if (fireAcc.current < interval) return
     fireAcc.current = 0
     const shot = store.tryFire(now)

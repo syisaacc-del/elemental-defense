@@ -14,7 +14,8 @@ function reloadPose(current: LoadoutWeapon) {
   }
   const def = getWeapon(current.id)
   const remain = Math.max(0, current.reloadEndsAt - performance.now())
-  const t = 1 - remain / (def.reloadTime * 1000)
+  const duration = current.reloadMs || def.reloadTime * 1000
+  const t = 1 - remain / duration
   if (t < 0.22) {
     const u = t / 0.22
     return { x: 0.04 * u, y: -0.22 * u, z: 0.1 * u, rotX: 0.42 * u, rotY: -0.08 * u, rotZ: 0.55 * u }

@@ -7,5 +7,12 @@ export const playerMotion = {
   y: 0,
   z: 0,
   yaw: 0,
+  ox: 0,
+  oy: 0,
+  oz: 0,
+  dx: 0,
+  dy: 0,
+  dz: -1,
   pendingSpawn: null as [number, number, number] | null,
+  pendingBlink: 0,
 }

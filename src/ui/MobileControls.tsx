@@ -3,6 +3,7 @@ import { addLook, resetTouchInput, touchInput } from '../game/touchInput.ts'
 import { useIsTouch } from '../game/useIsTouch.ts'
 import { useT } from '../i18n/index.ts'
 import { useGameStore } from '../store/gameStore.ts'
+import { tryUseSkill } from '../game/skills.ts'
 
 export function MobileControls() {
   const t = useT()
@@ -11,6 +12,7 @@ export function MobileControls() {
   const currentSlot = useGameStore((state) => state.currentSlot)
   const isAiming = useGameStore((state) => state.isAiming)
   const cameraMode = useGameStore((state) => state.cameraMode)
+  const mode = useGameStore((state) => state.mode)
 
   useEffect(() => {
     if (!isTouch) return
@@ -34,6 +36,12 @@ export function MobileControls() {
         style={{ bottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
       >
         <div className="flex gap-3">
+          {mode === 'versus' && (
+            <>
+              <ActionButton label="E" onPress={() => tryUseSkill('e')} />
+              <ActionButton label="F" onPress={() => tryUseSkill('f')} />
+            </>
+          )}
           <ActionButton
             label={cameraMode === 'fps' ? t('mobile.tps') : t('mobile.fps')}
             onPress={() => useGameStore.getState().toggleCameraMode()}

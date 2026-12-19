@@ -7,6 +7,8 @@ import {
   START_SCORE,
   getWeapon,
 } from '../data/weapons.ts'
+import { STIM_MUL } from '../data/characters.ts'
+import { stimActive } from './skillStore.ts'
 import type { EndReason, FireResult, GamePhase, LoadoutWeapon, WeaponId } from '../types/game.ts'
 
 type GameStore = {
@@ -52,6 +54,7 @@ function createLoadoutWeapon(id: WeaponId): LoadoutWeapon {
     isReloading: false,
     lastShotAt: 0,
     reloadEndsAt: 0,
+    reloadMs: 0,
   }
 }
 
@@ -219,10 +222,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return false
     }
 
+    const reloadMs = (def.reloadTime * 1000) / (stimActive(now) ? STIM_MUL : 1)
     set({
       loadout: patchSlot(loadout, currentSlot, {
         isReloading: true,
-        reloadEndsAt: now + def.reloadTime * 1000,
+        reloadEndsAt: now + reloadMs,
+        reloadMs,
       }),
     })
     return true
@@ -243,6 +248,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ammoInMag: def.magazineSize,
         isReloading: false,
         reloadEndsAt: 0,
+        reloadMs: 0,
       }
       changed = true
     }

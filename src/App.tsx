@@ -4,6 +4,7 @@ import { GameCanvas } from './game/GameCanvas.tsx'
 import { useCombatSfx } from './game/useCombatSfx.ts'
 import { useGameLoop } from './game/useGameLoop.ts'
 import { useSettingsSync } from './game/useSettingsSync.ts'
+import { useSkillHotkeys } from './game/useSkillHotkeys.ts'
 import { useThemeMusic } from './game/useThemeMusic.ts'
 import { useWeaponHotkeys } from './game/useWeaponHotkeys.ts'
 import { useSettingsStore } from './store/settingsStore.ts'
@@ -21,6 +22,7 @@ export default function App() {
   const [showIntro, setShowIntro] = useState(true)
   useGameLoop()
   useWeaponHotkeys()
+  useSkillHotkeys()
   useThemeMusic()
   useCombatSfx()
   useSettingsSync()
